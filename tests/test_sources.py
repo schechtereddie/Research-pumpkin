@@ -30,7 +30,7 @@ class ResearchSourceTests(unittest.TestCase):
                         "landing_page_url": "https://example.org/paper",
                         "source": {"host_organization_name": "Not a URL"},
                     },
-                    "authorships": [],
+                    "authorships": [{"author": None}],
                 }
             ]
         }
