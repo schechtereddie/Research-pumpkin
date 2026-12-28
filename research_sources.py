@@ -1,39 +1,47 @@
-import requests
+from typing import Any
+
 import feedparser
-from datetime import datetime
-from dateutil import parser as dtparse
+import requests
 
-USER_AGENT = "Codespaces-Researcher/1.0 (https://github.com/)"
+USER_AGENT = "ResearchBriefGenerator/1.0 (https://github.com/schechtereddie/Research-pumpkin)"
 
-def _get_json(url, params=None):
+def _get_json(url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     r = requests.get(url, params=params or {}, headers={"User-Agent": USER_AGENT}, timeout=20)
     r.raise_for_status()
     return r.json()
 
-def _get_text(url, params=None):
+
+def _get_text(url: str, params: dict[str, Any] | None = None) -> str:
     r = requests.get(url, params=params or {}, headers={"User-Agent": USER_AGENT}, timeout=20)
     r.raise_for_status()
     return r.text
 
-def fetch_wikipedia(topic: str):
-    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{requests.utils.quote(topic)}"
-    try:
-        data = _get_json(url)
-        if 'extract' in data:
-            return {
-                "title": data.get("title", topic),
-                "url": data.get("content_urls", {}).get("desktop", {}).get("page"),
-                "summary": data.get("extract"),
-                "last_updated": data.get("timestamp")
-            }
-    except Exception:
-        pass
-    return None
 
-def fetch_arxiv(topic: str, limit=8):
-    q = f"search_query=all:{requests.utils.quote(topic)}&start=0&max_results={limit}&sortBy=submittedDate&sortOrder=descending"
-    url = f"http://export.arxiv.org/api/query?{q}"
-    feed = feedparser.parse(url)
+def fetch_wikipedia(topic: str) -> dict[str, Any] | None:
+    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{requests.utils.quote(topic, safe='')}"
+    data = _get_json(url)
+    if "extract" not in data:
+        return None
+    content_urls = data.get("content_urls") or {}
+    desktop = content_urls.get("desktop") or {}
+    return {
+        "title": data.get("title", topic),
+        "url": desktop.get("page"),
+        "summary": data.get("extract"),
+        "last_updated": data.get("timestamp"),
+    }
+
+
+def fetch_arxiv(topic: str, limit: int = 8) -> list[dict[str, Any]]:
+    params = {
+        "search_query": f"all:{topic}",
+        "start": 0,
+        "max_results": limit,
+        "sortBy": "submittedDate",
+        "sortOrder": "descending",
+    }
+    payload = _get_text("https://export.arxiv.org/api/query", params=params)
+    feed = feedparser.parse(payload)
     items = []
     for e in feed.entries:
         items.append({
@@ -45,7 +53,8 @@ def fetch_arxiv(topic: str, limit=8):
         })
     return items
 
-def fetch_openalex(topic: str, limit=8):
+
+def fetch_openalex(topic: str, limit: int = 8) -> list[dict[str, Any]]:
     url = "https://api.openalex.org/works"
     params = {
         "search": topic,
@@ -58,23 +67,36 @@ def fetch_openalex(topic: str, limit=8):
         title = w.get("title")
         year = w.get("publication_year")
         cited = w.get("cited_by_count")
-        doi = (w.get("doi") or "").replace("https://doi.org/", "")
-        authors = [a["author"]["display_name"] for a in w.get("authorships", []) if a.get("author")]
+        doi = (w.get("doi") or "").removeprefix("https://doi.org/")
+        authors = [
+            author["display_name"]
+            for authorship in w.get("authorships", [])
+            if (author := authorship.get("author")) and author.get("display_name")
+        ]
         venue = (w.get("host_venue") or {}).get("display_name")
-        best_url = w.get("primary_location", {}).get("source", {}).get("host_organization_name") or w.get("open_access", {}).get("oa_url") or w.get("doi_url") or w.get("primary_location", {}).get("landing_page_url")
+        location = w.get("primary_location") or {}
+        open_access = w.get("open_access") or {}
+        best_url = (
+            location.get("landing_page_url")
+            or open_access.get("oa_url")
+            or w.get("doi_url")
+            or (("https://doi.org/" + doi) if doi else None)
+        )
         out.append({
-            "title": title, "authors": authors, "venue": venue, "year": year,
-            "cited_by_count": cited, "url": best_url or (("https://doi.org/" + doi) if doi else None)
+            "title": title,
+            "authors": authors,
+            "venue": venue,
+            "year": year,
+            "cited_by_count": cited,
+            "url": best_url,
         })
     return out
 
-def fetch_crossref(topic: str, limit=8):
+
+def fetch_crossref(topic: str, limit: int = 8) -> list[dict[str, Any]]:
     url = "https://api.crossref.org/works"
     params = {"query": topic, "rows": limit, "sort": "published", "order": "desc"}
-    try:
-        data = _get_json(url, params=params)
-    except Exception:
-        return []
+    data = _get_json(url, params=params)
     items = []
     for it in data.get("message", {}).get("items", []):
         title = (it.get("title") or [""])[0]

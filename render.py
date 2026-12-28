@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from textwrap import indent
+
 
 def _fmt_authors(authors):
     if not authors:
@@ -8,13 +9,13 @@ def _fmt_authors(authors):
         return authors
     return ", ".join(authors[:8]) + (" et al." if len(authors) > 8 else "")
 
-def render_markdown(topic, wiki, arxiv, openalex, crossref):
-    now = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+def render_markdown(topic, wiki, arxiv, openalex, crossref, warnings=None):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = []
     lines.append(f"# Research Brief: {topic}")
     lines.append("")
     lines.append(f"_Generated {now}_")
-    lines.append("---")
+    lines.extend(["", "---", ""])
 
     if wiki:
         lines.append("## Executive Summary (Wikipedia)")
@@ -36,14 +37,17 @@ def render_markdown(topic, wiki, arxiv, openalex, crossref):
             if p.get("summary"):
                 lines.append("\n" + indent(p["summary"].strip(), "  "))
             lines.append("")
+
     if openalex:
         lines.append("## OpenAlex Highlights")
         for i, w in enumerate(openalex, 1):
             lines.append(f"**{i}. {w['title']}**")
             lines.append(f"- Authors: {_fmt_authors(w['authors'])}")
             meta = []
-            if w.get("venue"): meta.append(w["venue"])
-            if w.get("year"): meta.append(str(w["year"]))
+            if w.get("venue"):
+                meta.append(w["venue"])
+            if w.get("year"):
+                meta.append(str(w["year"]))
             if meta:
                 lines.append(f"- Venue/Year: {', '.join(meta)}")
             if w.get("cited_by_count") is not None:
@@ -57,13 +61,25 @@ def render_markdown(topic, wiki, arxiv, openalex, crossref):
             lines.append(f"**{i}. {c['title']}**")
             lines.append(f"- Authors: {_fmt_authors(c['authors'])}")
             meta = []
-            if c.get("container"): meta.append(c["container"])
-            if c.get("year"): meta.append(str(c["year"]))
+            if c.get("container"):
+                meta.append(c["container"])
+            if c.get("year"):
+                meta.append(str(c["year"]))
             if meta:
                 lines.append(f"- Journal/Year: {', '.join(meta)}")
-            if c.get("doi"): lines.append(f"- DOI: https://doi.org/{c['doi']}")
-            if c.get("url"): lines.append(f"- Link: {c['url']}")
+            if c.get("doi"):
+                lines.append(f"- DOI: https://doi.org/{c['doi']}")
+            if c.get("url"):
+                lines.append(f"- Link: {c['url']}")
             lines.append("")
+
+    if not any((wiki, arxiv, openalex, crossref)):
+        lines.extend(["## No results", "", "No source returned results for this topic.", ""])
+
+    if warnings:
+        lines.extend(["## Source availability", ""])
+        lines.extend(f"- {warning}" for warning in warnings)
+        lines.append("")
 
     lines.append("---")
     lines.append("_Note: This is an automated brief. Verify critical claims before citing._")

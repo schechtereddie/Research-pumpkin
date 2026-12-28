@@ -1,14 +1,13 @@
 {
-  "name": "Researcher Codespace",
+  "name": "Research Brief Generator",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "../researcher.devcontainer-Dockerfile"
   },
   "customizations": {
     "vscode": {
       "extensions": [
         "ms-python.python",
         "ms-python.vscode-pylance",
-        "ms-toolsai.jupyter",
         "yzhang.markdown-all-in-one"
       ],
       "settings": {
@@ -17,7 +16,6 @@
       }
     }
   },
-  "postCreateCommand": "pip install -r requirements.txt",
-  "remoteUser": "vscode",
-  "features": {}
+  "postCreateCommand": "python -m pip install -r requirements.txt",
+  "remoteUser": "vscode"
 }
